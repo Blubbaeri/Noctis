@@ -20,11 +20,7 @@ import {
   CormorantGaramond_700Bold,
 } from '@expo-google-fonts/cormorant-garamond';
 
-import { PlaybackService } from '../player/playbackService';
 import { Colors } from '../theme/colors';
-
-// Register the playback service
-TrackPlayer.registerPlaybackService(() => PlaybackService);
 
 // Prevent splash screen from auto-hiding before fonts are loaded
 SplashScreen.preventAutoHideAsync();
@@ -66,6 +62,8 @@ export default function RootLayout() {
           options={{
             presentation: 'modal',
             animation: 'slide_from_bottom',
+            gestureEnabled: true,
+            gestureDirection: 'vertical',
           }} 
         />
       </Stack>

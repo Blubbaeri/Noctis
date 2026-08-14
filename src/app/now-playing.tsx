@@ -5,14 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TrackPlayer, { State, usePlaybackState, useProgress, useActiveTrack } from 'react-native-track-player';
 import Animated, { 
   FadeInDown, 
-  FadeOutDown,
   SlideInDown,
-  SlideOutDown,
-  withSpring,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
-  interpolateColor,
   runOnJS
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -21,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { Typography } from '../theme/typography';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function NowPlayingScreen() {
   const router = useRouter();
@@ -30,32 +25,8 @@ export default function NowPlayingScreen() {
   const progress = useProgress();
   const activeTrack = useActiveTrack();
 
-  const translateY = useSharedValue(0);
-
   const isPlaying = playbackState.state === State.Playing;
 
-  // Swipe down gesture to dismiss
-  const panGesture = Gesture.Pan()
-    .onChange((event) => {
-      if (event.translationY > 0) {
-        translateY.value = event.translationY;
-      }
-    })
-    .onEnd((event) => {
-      if (event.translationY > 150 || event.velocityY > 1000) {
-        translateY.value = withTiming(SCREEN_HEIGHT, { duration: 300 }, (finished) => {
-          if (finished) {
-            runOnJS(handleBack)();
-          }
-        });
-      } else {
-        translateY.value = withSpring(0, { damping: 20 });
-      }
-    });
-
-  // Since we can't easily hook UI thread back to JS router.back() without runOnJS,
-  // we'll rely on the simple Pressable down arrow for back, and let the PanGesture provide
-  // the interactive feel.
   const handleBack = () => {
     router.back();
   };
@@ -68,31 +39,49 @@ export default function NowPlayingScreen() {
     }
   };
 
-  const seekTo = async (value: number) => {
-    await TrackPlayer.seekTo(value * progress.duration);
-  };
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }]
-  }));
-
+  // Fixed SeekBar Logic
+  const [scrubTime, setScrubTime] = React.useState<number | null>(null);
   const isScrubbing = useSharedValue(false);
   const scrubPercent = useSharedValue(0);
-  const PROGRESS_WIDTH = Dimensions.get('window').width - 64;
+  const PROGRESS_WIDTH = SCREEN_WIDTH - 64; // 32 padding on both sides
   const progressPercent = progress.duration > 0 ? progress.position / progress.duration : 0;
 
-  const seekGesture = Gesture.Pan()
+  const handleSeekEnd = async (percent: number) => {
+    setScrubTime(null);
+    if (progress.duration > 0) {
+      await TrackPlayer.seekTo(percent * progress.duration);
+    }
+  };
+
+  const handleSeekChange = (percent: number) => {
+    setScrubTime(percent * progress.duration);
+  };
+
+  const panGesture = Gesture.Pan()
     .onBegin((e) => {
       isScrubbing.value = true;
       scrubPercent.value = Math.max(0, Math.min(1, e.x / PROGRESS_WIDTH));
+      runOnJS(handleSeekChange)(scrubPercent.value);
     })
     .onChange((e) => {
       scrubPercent.value = Math.max(0, Math.min(1, e.x / PROGRESS_WIDTH));
+      runOnJS(handleSeekChange)(scrubPercent.value);
     })
-    .onEnd(() => {
+    .onEnd((e) => {
+      const percent = Math.max(0, Math.min(1, e.x / PROGRESS_WIDTH));
+      runOnJS(handleSeekEnd)(percent);
+    })
+    .onFinalize(() => {
       isScrubbing.value = false;
-      runOnJS(seekTo)(scrubPercent.value);
     });
+
+  const tapGesture = Gesture.Tap()
+    .onEnd((e) => {
+      const percent = Math.max(0, Math.min(1, e.x / PROGRESS_WIDTH));
+      runOnJS(handleSeekEnd)(percent);
+    });
+
+  const composedGesture = Gesture.Exclusive(panGesture, tapGesture);
 
   const fillStyle = useAnimatedStyle(() => {
     return {
@@ -105,86 +94,87 @@ export default function NowPlayingScreen() {
   }
 
   return (
-    <GestureDetector gesture={panGesture}>
-      <Animated.View style={[styles.container, animatedStyle]}>
-        
-        {/* Top Bar */}
-        <Animated.View 
-          entering={FadeInDown.delay(100).duration(500)}
-          style={[styles.header, { marginTop: insets.top + 20 }]}
-        >
-          <Pressable onPress={handleBack} hitSlop={20}>
-            <Ionicons name="chevron-down" size={28} color={Colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Now Playing</Text>
-          <View style={{ width: 28 }} />
-        </Animated.View>
-
-        {/* Artwork - Asymmetric placement */}
-        <Animated.View 
-          entering={SlideInDown.delay(200).springify().damping(20)}
-          style={styles.artworkContainer}
-        >
-          <View style={styles.artwork}>
-            <Ionicons name="musical-notes-outline" size={80} color={Colors.textMuted} />
-          </View>
-        </Animated.View>
-
-        {/* Metadata */}
-        <Animated.View 
-          entering={FadeInDown.delay(300).duration(600)}
-          style={styles.metaContainer}
-        >
-          <Text style={styles.title} numberOfLines={2}>
-            {activeTrack.title}
-          </Text>
-          <Text style={styles.artist} numberOfLines={1}>
-            {activeTrack.artist}
-          </Text>
-        </Animated.View>
-
-        {/* Progress */}
-        <Animated.View 
-          entering={FadeInDown.delay(400).duration(600)}
-          style={styles.progressContainer}
-        >
-          <GestureDetector gesture={seekGesture}>
-            <View style={styles.seekHitbox}>
-              <View style={styles.progressBarTrack}>
-                <Animated.View style={[styles.progressBarFill, fillStyle]} />
-              </View>
-            </View>
-          </GestureDetector>
-          <View style={styles.timeRow}>
-            <Text style={styles.timeText}>{formatTime(progress.position)}</Text>
-            <Text style={styles.timeText}>{formatTime(progress.duration)}</Text>
-          </View>
-        </Animated.View>
-
-        {/* Controls */}
-        <Animated.View 
-          entering={FadeInDown.delay(500).duration(600)}
-          style={[styles.controlsContainer, { marginBottom: insets.bottom + 40 }]}
-        >
-          <Pressable onPress={() => TrackPlayer.skipToPrevious()} style={styles.iconButton}>
-            <Ionicons name="play-skip-back" size={32} color={Colors.textSecondary} />
-          </Pressable>
-          
-          <Pressable onPress={togglePlayback} style={styles.playButton}>
-            <Ionicons name={isPlaying ? "pause" : "play"} size={36} color={Colors.background} />
-          </Pressable>
-          
-          <Pressable onPress={() => TrackPlayer.skipToNext()} style={styles.iconButton}>
-            <Ionicons name="play-skip-forward" size={32} color={Colors.textSecondary} />
-          </Pressable>
-        </Animated.View>
-
+    <View style={styles.container}>
+      
+      {/* Top Bar */}
+      <Animated.View 
+        entering={FadeInDown.delay(100).duration(500)}
+        style={[styles.header, { marginTop: insets.top + 20 }]}
+      >
+        <Pressable onPress={handleBack} hitSlop={20}>
+          <Ionicons name="chevron-down" size={32} color={Colors.textPrimary} />
+        </Pressable>
+        <Text style={styles.headerTitle}>NOW PLAYING</Text>
+        <View style={{ width: 32 }} />
       </Animated.View>
-    </GestureDetector>
+
+      {/* Artwork - Centered & Large */}
+      <Animated.View 
+        entering={SlideInDown.delay(200).springify().damping(20)}
+        style={styles.artworkContainer}
+      >
+        <View style={styles.artwork}>
+          <Ionicons name="musical-notes-outline" size={100} color={Colors.textMuted} />
+        </View>
+      </Animated.View>
+
+      {/* Metadata */}
+      <Animated.View 
+        entering={FadeInDown.delay(300).duration(600)}
+        style={styles.metaContainer}
+      >
+        <Text style={styles.title} numberOfLines={2}>
+          {activeTrack.title}
+        </Text>
+        <Text style={styles.artist} numberOfLines={1}>
+          {activeTrack.artist}
+        </Text>
+      </Animated.View>
+
+      {/* Progress */}
+      <Animated.View 
+        entering={FadeInDown.delay(400).duration(600)}
+        style={styles.progressContainer}
+      >
+        <GestureDetector gesture={composedGesture}>
+          <View style={styles.seekHitbox}>
+            <View style={styles.progressBarTrack}>
+              <Animated.View style={[styles.progressBarFill, fillStyle]} />
+            </View>
+          </View>
+        </GestureDetector>
+        <View style={styles.timeRow}>
+          <Text style={styles.timeText}>
+            {formatTime(scrubTime !== null ? scrubTime : progress.position)}
+          </Text>
+          <Text style={styles.timeText}>{formatTime(progress.duration)}</Text>
+        </View>
+      </Animated.View>
+
+      {/* Controls */}
+      <Animated.View 
+        entering={FadeInDown.delay(500).duration(600)}
+        style={[styles.controlsContainer, { marginBottom: insets.bottom + 40 }]}
+      >
+        <Pressable onPress={() => TrackPlayer.skipToPrevious()} hitSlop={20}>
+          <Ionicons name="play-skip-back" size={36} color={Colors.textSecondary} />
+        </Pressable>
+        
+        <Pressable onPress={togglePlayback} style={styles.playButton} hitSlop={10}>
+          <Ionicons name={isPlaying ? "pause" : "play"} size={42} color={Colors.background} />
+        </Pressable>
+        
+        <Pressable onPress={() => TrackPlayer.skipToNext()} hitSlop={20}>
+          <Ionicons name="play-skip-forward" size={36} color={Colors.textSecondary} />
+        </Pressable>
+      </Animated.View>
+
+    </View>
   );
 }
 
 function formatTime(seconds: number) {
+  if (isNaN(seconds)) return '0:00';
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
@@ -204,32 +194,32 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontFamily: Typography.primaryMedium,
-    fontSize: 13,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
+    fontSize: 12,
+    letterSpacing: 3,
     color: Colors.textSecondary,
   },
   artworkContainer: {
-    alignItems: 'flex-start', // Asymmetric Left Aligned
+    alignItems: 'center', // Centered
     paddingHorizontal: 32,
-    marginBottom: 40,
+    marginBottom: 48,
   },
   artwork: {
-    width: Dimensions.get('window').width - 64, // full width minus padding
+    width: SCREEN_WIDTH - 64,
     aspectRatio: 1, // square
     backgroundColor: Colors.surface,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 8, 
-    // Very subtle shadow
+    borderRadius: 16, 
     shadowColor: '#000',
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.8,
+    shadowRadius: 30,
+    shadowOffset: { width: 0, height: 20 },
+    elevation: 10,
   },
   metaContainer: {
     paddingHorizontal: 32,
     marginBottom: 32,
+    alignItems: 'center', // Centered text to match artwork
   },
   title: {
     fontFamily: Typography.primaryBold,
@@ -237,37 +227,40 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     marginBottom: 8,
     lineHeight: 34,
+    textAlign: 'center',
   },
   artist: {
     fontFamily: Typography.primaryRegular,
     fontSize: 18,
     color: Colors.textSecondary,
+    textAlign: 'center',
   },
   progressContainer: {
     paddingHorizontal: 32,
     marginBottom: 40,
   },
   seekHitbox: {
-    paddingVertical: 12,
+    paddingVertical: 16, // Easier to hit
+    backgroundColor: 'transparent', // Crucial for Android gesture hit testing
   },
   progressBarTrack: {
-    height: 4,
+    height: 6, // Slightly thicker
     backgroundColor: Colors.surfaceElevated,
-    borderRadius: 2,
-    marginBottom: 12,
+    borderRadius: 3,
   },
   progressBarFill: {
     height: '100%',
     backgroundColor: Colors.textPrimary,
-    borderRadius: 2,
+    borderRadius: 3,
   },
   timeRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    marginTop: -4, // Counteract paddingVertical from hitbox
   },
   timeText: {
     fontFamily: Typography.primaryMedium,
-    fontSize: 12,
+    fontSize: 13,
     color: Colors.textMuted,
   },
   controlsContainer: {
@@ -278,15 +271,17 @@ const styles = StyleSheet.create({
     gap: 40,
     marginTop: 'auto',
   },
-  iconButton: {
-    padding: 12,
-  },
   playButton: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: Colors.neutral,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: Colors.textPrimary,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: Colors.textPrimary,
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 8,
   }
 });
