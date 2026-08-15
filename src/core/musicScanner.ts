@@ -11,7 +11,13 @@ const EXCLUDED_PATHS = [
   'Recordings',
 ];
 
-export async function scanLocalMusic(): Promise<NoctisTrack[]> {
+let cachedTracks: NoctisTrack[] | null = null;
+
+export async function scanLocalMusic(forceScan = false): Promise<NoctisTrack[]> {
+  if (!forceScan && cachedTracks) {
+    return cachedTracks;
+  }
+
   try {
     let allAssets: MediaLibrary.Asset[] = [];
     let hasNextPage = true;
@@ -67,9 +73,32 @@ export async function scanLocalMusic(): Promise<NoctisTrack[]> {
           uri: asset.uri,
           artwork: undefined,
           filename: asset.filename,
-          // albumId could theoretically be fetched later lazily
         };
       });
+
+    // 1. Fetch all cached metadata
+    const { getAllCachedMetadata, enrichMetadataForTracks } = require('./metadataService');
+    const cachedMap = await getAllCachedMetadata();
+
+    // 2. Merge cached metadata into tracks
+    for (let i = 0; i < tracks.length; i++) {
+      const track = tracks[i];
+      const cached = cachedMap.get(track.id);
+      if (cached) {
+        track.title = cached.title || track.title;
+        track.artist = cached.artist || cached.album_artist || 'Unknown Artist';
+        track.album = cached.album || undefined; // We fallback to Unknown Album in UI/Grouping usually
+        track.albumArtist = cached.album_artist || undefined;
+        track.artwork = cached.artwork_uri || undefined;
+        track.trackNumber = cached.track_number || undefined;
+        track.year = cached.year || undefined;
+      }
+    }
+
+    cachedTracks = tracks;
+
+    // 3. Trigger background enrichment (non-blocking)
+    enrichMetadataForTracks([...tracks]).catch((e: any) => console.warn('Enrichment queue error', e));
 
     return tracks;
   } catch (error) {

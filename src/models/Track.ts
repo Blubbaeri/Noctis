@@ -14,6 +14,10 @@ export type NoctisTrack = {
   albumId?: string;
   artistId?: string;
   genre?: string;
+  
+  // Local metadata enrichment fields (Phase 5A)
+  albumArtist?: string;
+  trackNumber?: number;
   year?: number;
   
   // Internal fields

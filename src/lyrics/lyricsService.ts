@@ -1,0 +1,82 @@
+import * as FileSystem from 'expo-file-system/legacy';
+import { NoctisTrack } from '../models/Track';
+import { ParsedLyrics } from './types';
+import { parseLrc } from './lrcParser';
+
+// Simple in-memory cache
+const lyricsCache = new Map<string, ParsedLyrics>();
+
+/**
+ * Normalizes a string for loose matching by lowering case and removing special characters
+ */
+function normalizeString(str: string): string {
+  return str.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+export async function findLyricsForTrack(track: NoctisTrack): Promise<ParsedLyrics | null> {
+  if (lyricsCache.has(track.id)) {
+    return lyricsCache.get(track.id)!;
+  }
+
+  // Phase 1: Only support explicit file:// URIs (from MediaStore/Storage that have been resolved to absolute paths)
+  if (!track.uri.startsWith('file://')) {
+    return null;
+  }
+
+  try {
+    const lastSlashIndex = track.uri.lastIndexOf('/');
+    if (lastSlashIndex === -1) return null;
+
+    const directoryUri = track.uri.substring(0, lastSlashIndex + 1);
+    const filename = track.uri.substring(lastSlashIndex + 1);
+    
+    const lastDotIndex = filename.lastIndexOf('.');
+    const basename = lastDotIndex !== -1 ? filename.substring(0, lastDotIndex) : filename;
+    
+    // Priority 1: Exact match with basename
+    const exactLrcUri = `${directoryUri}${basename}.lrc`;
+    const exactInfo = await FileSystem.getInfoAsync(exactLrcUri);
+    
+    if (exactInfo.exists) {
+      const content = await FileSystem.readAsStringAsync(exactLrcUri, { encoding: FileSystem.EncodingType.UTF8 });
+      const parsed = parseLrc(content);
+      lyricsCache.set(track.id, parsed);
+      return parsed;
+    }
+
+    // Priority 2: Loose match in the same directory
+    // Note: readDirectoryAsync works on file:// URIs pointing to directories
+    try {
+      const files = await FileSystem.readDirectoryAsync(directoryUri);
+      
+      const lrcFiles = files.filter(f => f.toLowerCase().endsWith('.lrc'));
+      if (lrcFiles.length > 0) {
+        const normalizedTrackTitle = normalizeString(track.title);
+        const normalizedTrackArtist = normalizeString(track.artist);
+        
+        for (const lrcFile of lrcFiles) {
+          const normalizedLrc = normalizeString(lrcFile);
+          
+          // Basic heuristic: check if lrc filename contains the track title
+          if (normalizedLrc.includes(normalizedTrackTitle) || 
+              (normalizedTrackTitle.includes(normalizedLrc.replace('lrc', '')))) {
+            
+            const matchUri = `${directoryUri}${lrcFile}`;
+            const content = await FileSystem.readAsStringAsync(matchUri, { encoding: FileSystem.EncodingType.UTF8 });
+            const parsed = parseLrc(content);
+            lyricsCache.set(track.id, parsed);
+            return parsed;
+          }
+        }
+      }
+    } catch (e) {
+      // Ignored: Cannot read directory (permission or scoped storage limit)
+      console.warn("Could not read directory for loose matching:", e);
+    }
+    
+  } catch (error) {
+    console.error("Error finding lyrics for track:", error);
+  }
+
+  return null;
+}

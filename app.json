@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "noctis",
+    "name": "Noctis",
     "slug": "noctis",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "noctis",
@@ -24,7 +24,7 @@
         "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "READ_EXTERNAL_STORAGE",
         "READ_MEDIA_AUDIO"
-      ],
+      ]
     },
     "web": {
       "output": "static",
@@ -52,15 +52,12 @@
         "expo-build-properties",
         {
           "android": {
-            "newArchEnabled": false,
             "kotlinVersion": "2.1.20"
-          },
-          "ios": {
-            "newArchEnabled": false
           }
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

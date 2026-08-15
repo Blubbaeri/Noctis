@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable, Dimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import TrackPlayer, { State, usePlaybackState, useProgress, useActiveTrack } from 'react-native-track-player';
+import TrackPlayer, { State, usePlaybackState, useProgress, useActiveTrack, RepeatMode } from 'react-native-track-player';
 import Animated, { 
   FadeInDown, 
   SlideInDown,
@@ -15,6 +15,11 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { Colors } from '../theme/colors';
 import { Typography } from '../theme/typography';
+import { LyricsView } from '../components/LyricsView';
+import { useSyncedLyrics } from '../hooks/useSyncedLyrics';
+import { useIsFavorite } from '../favorites/useFavorites';
+import { toggleFavorite } from '../favorites/favoriteService';
+import { TrackContextMenu } from '../components/TrackContextMenu';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -24,6 +29,16 @@ export default function NowPlayingScreen() {
   const playbackState = usePlaybackState();
   const progress = useProgress();
   const activeTrack = useActiveTrack();
+
+  const [repeatMode, setRepeatMode] = React.useState<RepeatMode>(RepeatMode.Off);
+  const [isShuffle, setIsShuffle] = React.useState(false);
+  const [showLyrics, setShowLyrics] = React.useState(false);
+
+  // Note: activeTrack is of type Track from react-native-track-player, 
+  // but it extends NoctisTrack when we added it.
+  const lyricsState = useSyncedLyrics(activeTrack as any, progress.position);
+  const isFav = useIsFavorite(activeTrack?.id);
+  const [contextMenuVisible, setContextMenuVisible] = React.useState(false);
 
   const isPlaying = playbackState.state === State.Playing;
 
@@ -36,6 +51,42 @@ export default function NowPlayingScreen() {
       await TrackPlayer.pause();
     } else {
       await TrackPlayer.play();
+    }
+  };
+
+  const toggleRepeat = async () => {
+    let nextMode = RepeatMode.Off;
+    if (repeatMode === RepeatMode.Off) nextMode = RepeatMode.Queue;
+    else if (repeatMode === RepeatMode.Queue) nextMode = RepeatMode.Track;
+    else nextMode = RepeatMode.Off;
+    
+    await TrackPlayer.setRepeatMode(nextMode);
+    setRepeatMode(nextMode);
+  };
+
+  const toggleShuffle = async () => {
+    const nextShuffle = !isShuffle;
+    setIsShuffle(nextShuffle);
+    
+    try {
+      const queue = await TrackPlayer.getQueue();
+      const activeIndex = await TrackPlayer.getActiveTrackIndex();
+      
+      if (nextShuffle && activeIndex !== undefined && queue.length > 1) {
+        const currentTrack = queue[activeIndex];
+        const remainingTracks = queue.filter((_, i) => i !== activeIndex);
+        
+        // Fisher-Yates shuffle
+        for (let i = remainingTracks.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [remainingTracks[i], remainingTracks[j]] = [remainingTracks[j], remainingTracks[i]];
+        }
+        
+        await TrackPlayer.setQueue([currentTrack, ...remainingTracks]);
+        await TrackPlayer.skip(0);
+      }
+    } catch (e) {
+      console.warn("Shuffle error:", e);
     }
   };
 
@@ -105,30 +156,83 @@ export default function NowPlayingScreen() {
           <Ionicons name="chevron-down" size={32} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>NOW PLAYING</Text>
-        <View style={{ width: 32 }} />
-      </Animated.View>
-
-      {/* Artwork - Centered & Large */}
-      <Animated.View 
-        entering={SlideInDown.delay(200).springify().damping(20)}
-        style={styles.artworkContainer}
-      >
-        <View style={styles.artwork}>
-          <Ionicons name="musical-notes-outline" size={100} color={Colors.textMuted} />
+        <View style={styles.headerRightControls}>
+          <Pressable onPress={() => router.push('/queue' as any)} hitSlop={20} style={{ marginRight: 20 }}>
+            <Ionicons name="list" size={24} color={Colors.textSecondary} />
+          </Pressable>
+          <Pressable onPress={() => setShowLyrics(!showLyrics)} hitSlop={20}>
+            <Ionicons 
+              name={showLyrics ? "chatbubble-outline" : "chatbox-outline"} 
+              size={24} 
+              color={showLyrics ? Colors.textPrimary : Colors.textSecondary} 
+            />
+          </Pressable>
         </View>
       </Animated.View>
+
+      {/* Main Content Area (Artwork or Lyrics) */}
+      <View style={styles.mainContentArea}>
+        {showLyrics ? (
+          <Animated.View 
+            key="lyrics"
+            entering={FadeInDown.duration(400)}
+            style={styles.lyricsContainer}
+          >
+            <LyricsView 
+              lyricsState={lyricsState} 
+              onSeek={(time) => {
+                TrackPlayer.seekTo(time);
+              }}
+            />
+          </Animated.View>
+        ) : (
+          <Animated.View 
+            key="artwork"
+            entering={SlideInDown.delay(100).springify().damping(20)}
+            style={styles.artworkContainer}
+          >
+            <View style={styles.artwork}>
+              <Ionicons name="musical-notes-outline" size={100} color={Colors.textMuted} />
+            </View>
+          </Animated.View>
+        )}
+      </View>
 
       {/* Metadata */}
       <Animated.View 
         entering={FadeInDown.delay(300).duration(600)}
         style={styles.metaContainer}
       >
-        <Text style={styles.title} numberOfLines={2}>
-          {activeTrack.title}
-        </Text>
-        <Text style={styles.artist} numberOfLines={1}>
-          {activeTrack.artist}
-        </Text>
+        <View style={styles.metaTextContainer}>
+          <Text style={styles.title} numberOfLines={2}>
+            {activeTrack.title}
+          </Text>
+          <Text style={styles.artist} numberOfLines={1}>
+            {activeTrack.artist}
+          </Text>
+        </View>
+        <Pressable 
+          style={styles.favoriteButtonNowPlaying}
+          onPress={() => toggleFavorite(activeTrack.id)}
+          hitSlop={20}
+        >
+          <Ionicons 
+            name={isFav ? "heart" : "heart-outline"} 
+            size={28} 
+            color={isFav ? Colors.textPrimary : Colors.textSecondary} 
+          />
+        </Pressable>
+        <Pressable 
+          style={styles.favoriteButtonNowPlaying}
+          onPress={() => setContextMenuVisible(true)}
+          hitSlop={20}
+        >
+          <Ionicons 
+            name="ellipsis-horizontal" 
+            size={28} 
+            color={Colors.textSecondary} 
+          />
+        </Pressable>
       </Animated.View>
 
       {/* Progress */}
@@ -156,6 +260,14 @@ export default function NowPlayingScreen() {
         entering={FadeInDown.delay(500).duration(600)}
         style={[styles.controlsContainer, { marginBottom: insets.bottom + 40 }]}
       >
+        <Pressable onPress={() => setIsShuffle(!isShuffle)} hitSlop={20}>
+          <Ionicons 
+            name="shuffle" 
+            size={24} 
+            color={isShuffle ? Colors.textPrimary : Colors.textSecondary} 
+          />
+        </Pressable>
+
         <Pressable onPress={() => TrackPlayer.skipToPrevious()} hitSlop={20}>
           <Ionicons name="play-skip-back" size={36} color={Colors.textSecondary} />
         </Pressable>
@@ -167,8 +279,21 @@ export default function NowPlayingScreen() {
         <Pressable onPress={() => TrackPlayer.skipToNext()} hitSlop={20}>
           <Ionicons name="play-skip-forward" size={36} color={Colors.textSecondary} />
         </Pressable>
+
+        <Pressable onPress={toggleRepeat} hitSlop={20}>
+          <Ionicons 
+            name="repeat" 
+            size={24} 
+            color={repeatMode !== RepeatMode.Off ? Colors.textPrimary : Colors.textSecondary} 
+          />
+        </Pressable>
       </Animated.View>
 
+      <TrackContextMenu 
+        visible={contextMenuVisible}
+        track={activeTrack as any}
+        onClose={() => setContextMenuVisible(false)}
+      />
     </View>
   );
 }
@@ -198,9 +323,23 @@ const styles = StyleSheet.create({
     letterSpacing: 3,
     color: Colors.textSecondary,
   },
+  mainContentArea: {
+    flex: 1,
+    width: '100%',
+    position: 'relative',
+  },
+  headerRightControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  lyricsContainer: {
+    ...StyleSheet.absoluteFill,
+  },
   artworkContainer: {
+    ...StyleSheet.absoluteFill,
     alignItems: 'center', // Centered
     paddingHorizontal: 32,
+    justifyContent: 'center',
     marginBottom: 48,
   },
   artwork: {
@@ -219,7 +358,18 @@ const styles = StyleSheet.create({
   metaContainer: {
     paddingHorizontal: 32,
     marginBottom: 32,
-    alignItems: 'center', // Centered text to match artwork
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  metaTextContainer: {
+    flex: 1,
+    alignItems: 'center',
+    paddingLeft: 36, // Balance the right absolute button
+  },
+  favoriteButtonNowPlaying: {
+    width: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     fontFamily: Typography.primaryBold,
