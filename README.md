@@ -1,57 +1,76 @@
-# Welcome to your Expo app 👋
+<div align="center">
+  <h1>NOCTIS</h1>
+  <p><strong>A Premium Local Music Player for Android</strong></p>
+</div>
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+---
 
-## Get started
+Noctis is a modern, high-performance local music player built with React Native and Expo. Designed with a deep focus on aesthetics, speed, and seamless background playback, Noctis brings a premium listening experience to your local music library without relying on streaming services.
 
-1. Install dependencies
+Version 2.0.0 introduces an enriched metadata engine, advanced queue management, listening statistics, and synced lyrics support.
 
+## Key Features
+
+### Audio & Playback
+* **Background Playback:** Continuous music playback even when the app is minimized or the screen is locked, powered by React Native Track Player.
+* **Lockscreen Controls:** Native integration with Android's Media Session for seamless lockscreen and notification playback controls.
+* **Queue Management:** Dynamic "Up Next" system allowing you to play next, add to queue, reorder, and clear upcoming tracks without disrupting your saved playlists.
+* **Audio Focus:** Smart audio ducking and pausing when receiving calls or notifications.
+
+### Library & Organization
+* **Smart Local Scanning:** Rapidly indexes your local audio files using Expo Media Library.
+* **Metadata Enrichment:** Automatically extracts and parses ID3 tags (Artist, Album, Album Artist, Track Number, Year) using local file system parsing.
+* **Dedicated Experiences:** Deep dive into your collection via dedicated Album and Artist library views.
+* **Playlists & Favorites:** Create custom local playlists and mark tracks as favorites for quick access.
+
+### Analytics & Lyrics
+* **Listening History:** Keeps track of your listening habits locally using a robust SQLite database.
+* **Top Charts:** View your "Most Played" and "Recently Played" tracks.
+* **Synced Lyrics:** Supports reading and parsing `.lrc` files located in the same directory as your audio files for real-time synced lyrics display.
+
+## Tech Stack & Architecture
+
+Noctis is built using modern tooling to ensure a fluid user experience:
+
+* **Framework:** React Native / Expo (SDK 57)
+* **Language:** TypeScript (Strict Mode)
+* **Audio Engine:** React Native Track Player (v5)
+* **Storage & Caching:** Expo SQLite for analytics, AsyncStorage for preferences, and Expo FileSystem for Base64 artwork caching.
+* **Animations:** React Native Reanimated for 60fps seekbars and fluid gesture controls, minimizing React bridge traffic.
+
+## Getting Started
+
+### Prerequisites
+
+* Node.js (v18 or newer recommended)
+* npm or yarn
+* Android Studio (for emulator testing) or an Android physical device.
+
+### Installation
+
+1. Clone the repository and navigate into the project directory.
+2. Install dependencies:
    ```bash
    npm install
    ```
 
-2. Start the app
+### Development
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+To start the Expo development server:
 
 ```bash
-npm run reset-project
+npx expo start
+```
+You can then open the app on your connected Android device or emulator.
+
+### Building the APK
+
+Noctis is pre-configured for EAS Build. To generate a preview APK for your Android device:
+
+```bash
+npx eas-cli build --platform android --profile preview
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## License
 
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
-"# Noctis" 
+This project is proprietary and intended for personal use and development.
