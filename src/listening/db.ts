@@ -65,6 +65,55 @@ export async function getDb(): Promise<SQLite.SQLiteDatabase> {
     `);
   }
 
+  if (currentVersion < 3) {
+    await db.execAsync(`
+      BEGIN TRANSACTION;
+
+      ALTER TABLE track_metadata ADD COLUMN genre TEXT;
+      
+      ALTER TABLE track_metadata ADD COLUMN raw_title TEXT;
+      ALTER TABLE track_metadata ADD COLUMN raw_artist TEXT;
+      ALTER TABLE track_metadata ADD COLUMN raw_album TEXT;
+      ALTER TABLE track_metadata ADD COLUMN raw_album_artist TEXT;
+      ALTER TABLE track_metadata ADD COLUMN raw_track_number INTEGER;
+      ALTER TABLE track_metadata ADD COLUMN raw_year INTEGER;
+      ALTER TABLE track_metadata ADD COLUMN raw_genre TEXT;
+      
+      ALTER TABLE track_metadata ADD COLUMN title_source TEXT;
+      ALTER TABLE track_metadata ADD COLUMN artist_source TEXT;
+      ALTER TABLE track_metadata ADD COLUMN album_source TEXT;
+      ALTER TABLE track_metadata ADD COLUMN album_artist_source TEXT;
+      ALTER TABLE track_metadata ADD COLUMN track_number_source TEXT;
+      ALTER TABLE track_metadata ADD COLUMN year_source TEXT;
+      ALTER TABLE track_metadata ADD COLUMN genre_source TEXT;
+      ALTER TABLE track_metadata ADD COLUMN artwork_source TEXT;
+      
+      ALTER TABLE track_metadata ADD COLUMN metadata_status TEXT;
+
+      PRAGMA user_version = 3;
+      
+      COMMIT;
+    `);
+  }
+
+  if (currentVersion < 4) {
+    await db.execAsync(`
+      BEGIN TRANSACTION;
+
+      CREATE TABLE IF NOT EXISTS offline_lyrics (
+        track_id TEXT PRIMARY KEY,
+        lrc_content TEXT NOT NULL,
+        source TEXT DEFAULT 'LRCLIB',
+        is_synced INTEGER DEFAULT 1,
+        updated_at INTEGER NOT NULL
+      );
+
+      PRAGMA user_version = 4;
+      
+      COMMIT;
+    `);
+  }
+
   isInitialized = true;
   return db;
 }

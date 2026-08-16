@@ -31,7 +31,7 @@ export function useLibraryTracks() {
         for (const updated of updatedTracks) {
           const idx = next.findIndex(t => t.id === updated.id);
           if (idx !== -1) {
-            next[idx] = updated;
+            next[idx] = { ...next[idx], ...updated };
             changed = true;
           }
         }

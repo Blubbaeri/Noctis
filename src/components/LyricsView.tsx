@@ -7,7 +7,7 @@ import { Typography } from '../theme/typography';
 import { Ionicons } from '@expo/vector-icons';
 
 type LyricsViewProps = {
-  lyricsState: LyricsState;
+  lyricsState: LyricsState & { isDownloading?: boolean };
   onSeek: (time: number) => void;
 };
 
@@ -63,11 +63,11 @@ export function LyricsView({ lyricsState, onSeek }: LyricsViewProps) {
     onSeek(time);
   };
 
-  if (lyricsState.status === 'idle' || lyricsState.status === 'loading') {
+  if (lyricsState.status === 'idle' || lyricsState.status === 'loading' || lyricsState.isDownloading) {
     return (
       <View style={styles.centerContainer}>
-        <Ionicons name="musical-notes-outline" size={48} color={Colors.textMuted} style={styles.iconSpaced} />
-        <Text style={styles.emptyText}>Loading lyrics...</Text>
+        <Ionicons name="cloud-download-outline" size={48} color={Colors.textMuted} style={styles.iconSpaced} />
+        <Text style={styles.emptyText}>Mencari lirik online...</Text>
       </View>
     );
   }
@@ -130,6 +130,16 @@ export function LyricsView({ lyricsState, onSeek }: LyricsViewProps) {
               </Text>
             </Pressable>
           );
+        }}
+        ListFooterComponent={() => {
+          if (lyricsState.status === 'ready' && lyricsState.data.metadata?.by === 'LRCLIB') {
+            return (
+              <View style={styles.attributionContainer}>
+                <Text style={styles.attributionText}>Powered by LRCLIB</Text>
+              </View>
+            );
+          }
+          return null;
         }}
       />
       
@@ -215,5 +225,15 @@ const styles = StyleSheet.create({
     fontFamily: Typography.primaryMedium,
     fontSize: 14,
     color: Colors.textPrimary,
+  },
+  attributionContainer: {
+    marginTop: 32,
+    alignItems: 'center',
+  },
+  attributionText: {
+    fontFamily: Typography.primaryRegular,
+    fontSize: 12,
+    color: Colors.textMuted,
+    opacity: 0.5,
   }
 });

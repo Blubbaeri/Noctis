@@ -44,6 +44,10 @@ export default function LibraryScreen() {
   const [activityMenuVisible, setActivityMenuVisible] = useState(false);
   const [browseMenuVisible, setBrowseMenuVisible] = useState(false);
 
+  // Multi-select state
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [selectedTrackIds, setSelectedTrackIds] = useState<Set<string>>(new Set());
+
   const [permissionResponse, requestPermission] = MediaLibrary.usePermissions();
   const activeTrack = useActiveTrack();
   const router = useRouter();
@@ -81,7 +85,7 @@ export default function LibraryScreen() {
         for (const updated of updatedTracks) {
           const idx = next.findIndex(t => t.id === updated.id);
           if (idx !== -1) {
-            next[idx] = updated;
+            next[idx] = { ...next[idx], ...updated };
             changed = true;
           }
         }
@@ -151,20 +155,61 @@ export default function LibraryScreen() {
     await TrackPlayer.play();
   };
 
+  const toggleSelection = (trackId: string) => {
+    setSelectedTrackIds(prev => {
+      const next = new Set(prev);
+      if (next.has(trackId)) {
+        next.delete(trackId);
+        if (next.size === 0) setIsMultiSelectMode(false);
+      } else {
+        next.add(trackId);
+      }
+      return next;
+    });
+  };
+
+  const handleLongPress = (track: NoctisTrack) => {
+    if (filterMode === 'playlists') return; // no batch edit for playlist rows yet
+    setIsMultiSelectMode(true);
+    toggleSelection(track.id);
+  };
+
+  const handleBatchEdit = () => {
+    const ids = Array.from(selectedTrackIds).join(',');
+    setIsMultiSelectMode(false);
+    setSelectedTrackIds(new Set());
+    router.push(`/batch-edit?ids=${ids}`);
+  };
+
   const renderItem = ({ item, index }: { item: NoctisTrack; index: number }) => {
     const isActive = activeTrack?.id === item.id;
+    const isSelected = selectedTrackIds.has(item.id);
 
     return (
       <AnimatedPressable 
         entering={FadeIn.delay(index * 20).duration(400)}
         style={({ pressed }: { pressed: boolean }) => [
           styles.trackRow,
+          isMultiSelectMode && isSelected && styles.trackRowSelected,
           { opacity: pressed ? 0.7 : 1 }
         ]}
-        onPress={() => playTrack(item, index)}
+        onPress={() => {
+          if (isMultiSelectMode) {
+            toggleSelection(item.id);
+          } else {
+            playTrack(item, index);
+          }
+        }}
+        onLongPress={() => handleLongPress(item)}
       >
         <View style={styles.trackArtwork}>
-          {isActive ? (
+          {isMultiSelectMode ? (
+            <Ionicons 
+              name={isSelected ? "checkmark-circle" : "ellipse-outline"} 
+              size={20} 
+              color={isSelected ? Colors.primary : Colors.textMuted} 
+            />
+          ) : isActive ? (
             <Ionicons name="volume-medium" size={16} color={Colors.textPrimary} />
           ) : (
             <Ionicons name="musical-note" size={16} color={Colors.textMuted} />
@@ -172,7 +217,7 @@ export default function LibraryScreen() {
         </View>
         <View style={styles.trackInfo}>
           <Text 
-            style={[styles.trackTitle, isActive && styles.activeTrackTitle]} 
+            style={[styles.trackTitle, isActive && !isMultiSelectMode && styles.activeTrackTitle]} 
             numberOfLines={1}
           >
             {item.title}
@@ -181,31 +226,36 @@ export default function LibraryScreen() {
             {item.artist}
           </Text>
         </View>
-        <Pressable 
-          onPress={(e) => {
-            e.stopPropagation();
-            toggleFavorite(item.id);
-          }} 
-          hitSlop={15}
-          style={styles.favoriteButton}
-        >
-          <Ionicons 
-            name={favorites.has(item.id) ? "heart" : "heart-outline"} 
-            size={20} 
-            color={favorites.has(item.id) ? Colors.textPrimary : Colors.textMuted} 
-          />
-        </Pressable>
-        <Pressable 
-          onPress={(e) => {
-            e.stopPropagation();
-            setContextTrack(item);
-            setContextMenuVisible(true);
-          }} 
-          hitSlop={15}
-          style={styles.contextButton}
-        >
-          <Ionicons name="ellipsis-horizontal" size={20} color={Colors.textMuted} />
-        </Pressable>
+        
+        {!isMultiSelectMode && (
+          <>
+            <Pressable 
+              onPress={(e) => {
+                e.stopPropagation();
+                toggleFavorite(item.id);
+              }} 
+              hitSlop={15}
+              style={styles.favoriteButton}
+            >
+              <Ionicons 
+                name={favorites.has(item.id) ? "heart" : "heart-outline"} 
+                size={20} 
+                color={favorites.has(item.id) ? Colors.textPrimary : Colors.textMuted} 
+              />
+            </Pressable>
+            <Pressable 
+              onPress={(e) => {
+                e.stopPropagation();
+                setContextTrack(item);
+                setContextMenuVisible(true);
+              }} 
+              hitSlop={15}
+              style={styles.contextButton}
+            >
+              <Ionicons name="ellipsis-horizontal" size={20} color={Colors.textMuted} />
+            </Pressable>
+          </>
+        )}
       </AnimatedPressable>
     );
   };
@@ -266,7 +316,21 @@ export default function LibraryScreen() {
         ListHeaderComponent={() => (
           <View style={styles.header}>
             <View style={styles.headerTop}>
-              {isSearchMode ? (
+              {isMultiSelectMode ? (
+                <View style={styles.multiSelectHeader}>
+                  <Pressable onPress={() => {
+                    setIsMultiSelectMode(false);
+                    setSelectedTrackIds(new Set());
+                  }}>
+                    <Ionicons name="close" size={28} color={Colors.textPrimary} />
+                  </Pressable>
+                  <Text style={styles.multiSelectTitle}>{selectedTrackIds.size} Selected</Text>
+                  <Pressable onPress={handleBatchEdit} style={styles.batchEditButton}>
+                    <Ionicons name="create-outline" size={20} color={Colors.background} style={{marginRight: 6}} />
+                    <Text style={styles.batchEditButtonText}>Edit</Text>
+                  </Pressable>
+                </View>
+              ) : isSearchMode ? (
                 <View style={styles.searchContainer}>
                   <Pressable onPress={() => {
                     setIsSearchMode(false);
@@ -293,6 +357,9 @@ export default function LibraryScreen() {
                 <>
                   <Text style={styles.headerTitle}>Library</Text>
                   <View style={styles.headerActions}>
+                    <Pressable onPress={() => router.push('/repair-center' as any)} hitSlop={15} style={{marginRight: 20}}>
+                      <Ionicons name="build-outline" size={24} color={Colors.textPrimary} />
+                    </Pressable>
                     <Pressable onPress={() => setBrowseMenuVisible(true)} hitSlop={15} style={{marginRight: 20}}>
                       <Ionicons name="grid-outline" size={24} color={Colors.textPrimary} />
                     </Pressable>
@@ -460,6 +527,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 24,
   },
+  trackRowSelected: {
+    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
   trackArtwork: {
     width: 40,
     height: 40,
@@ -532,5 +602,30 @@ const styles = StyleSheet.create({
     fontFamily: Typography.primaryMedium,
     fontSize: 15,
     color: Colors.textPrimary,
+  },
+  multiSelectHeader: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 40,
+  },
+  multiSelectTitle: {
+    fontFamily: Typography.primaryBold,
+    fontSize: 18,
+    color: Colors.textPrimary,
+  },
+  batchEditButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.textPrimary,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  batchEditButtonText: {
+    fontFamily: Typography.primaryBold,
+    fontSize: 14,
+    color: Colors.background,
   }
 });

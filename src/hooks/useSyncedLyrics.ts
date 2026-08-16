@@ -70,5 +70,5 @@ export function useSyncedLyrics(track: NoctisTrack | undefined, currentPosition:
 
   }, [currentPosition, lyricsState.status]);
 
-  return lyricsState;
+  return { ...lyricsState, isDownloading: lyricsState.status === 'loading' };
 }

@@ -12,6 +12,27 @@ export type TrackMetadata = {
   artwork_uri: string | null;
   track_number: number | null;
   year: number | null;
+  genre: string | null;
+  
+  raw_title: string | null;
+  raw_artist: string | null;
+  raw_album: string | null;
+  raw_album_artist: string | null;
+  raw_track_number: number | null;
+  raw_year: number | null;
+  raw_genre: string | null;
+  
+  title_source: string | null;
+  artist_source: string | null;
+  album_source: string | null;
+  album_artist_source: string | null;
+  track_number_source: string | null;
+  year_source: string | null;
+  genre_source: string | null;
+  artwork_source: string | null;
+  
+  metadata_status: string | null;
+
   source_modified_at: number;
   updated_at: number;
 };
@@ -69,7 +90,7 @@ export function onMetadataEnriched(listener: EnrichmentListener) {
   };
 }
 
-function notifyListeners(tracks: NoctisTrack[]) {
+export function notifyMetadataUpdated(tracks: NoctisTrack[]) {
   if (tracks.length === 0) return;
   for (const listener of listeners) {
     listener(tracks);
@@ -102,7 +123,7 @@ async function processQueue() {
       }));
       
       if (updatedTracks.length > 0) {
-        notifyListeners(updatedTracks);
+        notifyMetadataUpdated(updatedTracks);
       }
     }
   } finally {
@@ -158,26 +179,45 @@ async function processTrack(track: NoctisTrack): Promise<NoctisTrack | null> {
   const now = Date.now();
   const db = await getDb();
   
-  const title = parsed.name || null;
-  const artist = parsed.artist || null;
-  const album = parsed.album || null;
-  const albumArtist = parsed.albumArtist || null;
-  const trackNum = parsed.track || null;
-  const year = parsed.year || null;
+  // Create RawEmbeddedMetadata
+  const rawEmbedded = {
+    title: parsed.name || null,
+    artist: parsed.artist || null,
+    album: parsed.album || null,
+    albumArtist: parsed.albumArtist || null,
+    trackNumber: parsed.track || null,
+    year: parsed.year || null,
+    genre: (parsed as any).genre || null,
+  };
+
+  // Ensure imports are available by requiring dynamically or placing at top
+  // Because we are modifying the file, we will just use the functions directly.
+  const { parseFilename } = require('./FilenameParser');
+  const { resolveMetadata } = require('./MetadataResolver');
+
+  // We need the filename from the URI
+  const filename = track.uri.split('/').pop() || 'Unknown';
+  const filenameResult = parseFilename(filename);
+
+  // Convert cached to DatabaseMetadata format
+  const existingDb = cached as any; // Cast for simplicity
+
+  const resolved = resolveMetadata(filenameResult, rawEmbedded, existingDb);
 
   await db.runAsync(
     `INSERT OR REPLACE INTO track_metadata (
-      track_id, title, artist, album, album_artist, artwork_uri, track_number, year, source_modified_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      track_id, title, artist, album, album_artist, artwork_uri, track_number, year, genre,
+      raw_title, raw_artist, raw_album, raw_album_artist, raw_track_number, raw_year, raw_genre,
+      title_source, artist_source, album_source, album_artist_source, track_number_source, year_source, genre_source, artwork_source,
+      metadata_status,
+      source_modified_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       track.id,
-      title,
-      artist,
-      album,
-      albumArtist,
-      artworkUri,
-      trackNum,
-      year,
+      resolved.title.value, resolved.artist.value, resolved.album.value, resolved.albumArtist.value, artworkUri, resolved.trackNumber.value, resolved.year.value, resolved.genre.value,
+      rawEmbedded.title, rawEmbedded.artist, rawEmbedded.album, rawEmbedded.albumArtist, rawEmbedded.trackNumber, rawEmbedded.year, rawEmbedded.genre,
+      resolved.title.source, resolved.artist.source, resolved.album.source, resolved.albumArtist.source, resolved.trackNumber.source, resolved.year.source, resolved.genre.source, existingDb?.artwork_source || 'embedded',
+      'complete',
       modifiedAt,
       now
     ]
@@ -186,12 +226,12 @@ async function processTrack(track: NoctisTrack): Promise<NoctisTrack | null> {
   // Return the merged track
   return {
     ...track,
-    title: title || track.title, // keep existing title (from filename) if no metadata
-    artist: artist || albumArtist || 'Unknown Artist',
-    album: album || 'Unknown Album',
-    albumArtist: albumArtist || undefined,
+    title: resolved.title.value || track.title, 
+    artist: resolved.artist.value || 'Unknown Artist',
+    album: resolved.album.value || 'Unknown Album',
+    albumArtist: resolved.albumArtist.value || undefined,
     artwork: artworkUri || undefined,
-    trackNumber: trackNum || undefined,
-    year: year || undefined,
+    trackNumber: resolved.trackNumber.value || undefined,
+    year: resolved.year.value || undefined,
   };
 }

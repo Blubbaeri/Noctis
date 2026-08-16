@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { NoctisTrack } from '../models/Track';
 import { ParsedLyrics } from './types';
 import { parseLrc } from './lrcParser';
+import { getDb } from '../listening/db';
 
 // Simple in-memory cache
 const lyricsCache = new Map<string, ParsedLyrics>();
@@ -11,6 +12,21 @@ const lyricsCache = new Map<string, ParsedLyrics>();
  */
 function normalizeString(str: string): string {
   return str.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Cleans common YouTube/Download noise from titles and artists
+ */
+function cleanNoise(text: string): string {
+  let cleaned = text;
+  // Remove YTMP3 artifacts
+  cleaned = cleaned.replace(/YTMP3GG_|YTMP3|ytmp3/gi, '');
+  // Remove brackets/parentheses with noise words
+  cleaned = cleaned.replace(/\[\s*(Official Video|Official Audio|Official Music Video|Lyric Video|Lyrics|Audio|Visualizer|Live|MV|4K|HD)\s*\]/gi, '');
+  cleaned = cleaned.replace(/\(\s*(Official Video|Official Audio|Official Music Video|Lyric Video|Lyrics|Audio|Visualizer|Live|MV|4K|HD)\s*\)/gi, '');
+  // Remove dashes or extra spaces at start/end
+  cleaned = cleaned.replace(/[-_]/g, ' ');
+  return cleaned.trim();
 }
 
 export async function findLyricsForTrack(track: NoctisTrack): Promise<ParsedLyrics | null> {
@@ -74,6 +90,48 @@ export async function findLyricsForTrack(track: NoctisTrack): Promise<ParsedLyri
       console.warn("Could not read directory for loose matching:", e);
     }
     
+    // Phase 2: Check SQLite Cache
+    const db = await getDb();
+    const row = await db.getFirstAsync<{lrc_content: string, source: string}>('SELECT lrc_content, source FROM offline_lyrics WHERE track_id = ?', [track.id]);
+    
+    if (row) {
+      const parsed = parseLrc(row.lrc_content);
+      if (row.source === 'LRCLIB') {
+        parsed.metadata = { ...parsed.metadata, by: 'LRCLIB' };
+      }
+      lyricsCache.set(track.id, parsed);
+      return parsed;
+    }
+
+    // Phase 3: Fetch from LRCLIB
+    const cleanTitle = cleanNoise(track.title || '');
+    const cleanArtist = cleanNoise(track.artist || '');
+    
+    if (cleanTitle && cleanArtist) {
+      const url = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(cleanArtist)}&track_name=${encodeURIComponent(cleanTitle)}`;
+      
+      const response = await fetch(url, {
+        headers: { 'User-Agent': 'NoctisMusicPlayer/2.1 (https://github.com/blubbaeri/noctis)' }
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        const lrcContent = data.syncedLyrics || data.plainLyrics;
+        
+        if (lrcContent) {
+          const isSynced = data.syncedLyrics ? 1 : 0;
+          await db.runAsync(
+            'INSERT OR REPLACE INTO offline_lyrics (track_id, lrc_content, source, is_synced, updated_at) VALUES (?, ?, ?, ?, ?)',
+            [track.id, lrcContent, 'LRCLIB', isSynced, Date.now()]
+          );
+
+          const parsed = parseLrc(lrcContent);
+          parsed.metadata = { ...parsed.metadata, by: 'LRCLIB' };
+          lyricsCache.set(track.id, parsed);
+          return parsed;
+        }
+      }
+    }
   } catch (error) {
     console.error("Error finding lyrics for track:", error);
   }

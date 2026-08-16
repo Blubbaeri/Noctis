@@ -8,6 +8,7 @@ import { NoctisTrack } from '../models/Track';
 import { usePlaylists } from '../playlists/usePlaylists';
 import { createPlaylist, addTrackToPlaylist } from '../playlists/playlistService';
 import { QueueService } from '../queue/queueService';
+import { useRouter } from 'expo-router';
 
 type Props = {
   visible: boolean;
@@ -19,6 +20,7 @@ type ViewState = 'main' | 'playlists' | 'new_playlist';
 
 export function TrackContextMenu({ visible, track, onClose }: Props) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const playlists = usePlaylists();
   const [viewState, setViewState] = useState<ViewState>('main');
   const [newPlaylistName, setNewPlaylistName] = useState('');
@@ -135,6 +137,17 @@ export function TrackContextMenu({ visible, track, onClose }: Props) {
               >
                 <Ionicons name="list" size={24} color={Colors.textPrimary} />
                 <Text style={styles.actionText}>Add to Playlist</Text>
+              </Pressable>
+
+              <Pressable 
+                style={({pressed}) => [styles.actionRow, pressed && styles.actionRowPressed]}
+                onPress={() => {
+                  onClose();
+                  router.push(`/track/${track.id}`);
+                }}
+              >
+                <Ionicons name="create-outline" size={24} color={Colors.textPrimary} />
+                <Text style={styles.actionText}>Edit Metadata</Text>
               </Pressable>
             </View>
           ) : viewState === 'playlists' ? (
