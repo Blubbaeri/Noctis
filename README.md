@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/expo/expo/main/docs/public/static/images/expo-logo.png" width="80" alt="Expo Logo"/>
+  <img src="./assets/images/icon.png" width="80" alt="Noctis Logo"/>
   <br/>
   <h1>NOCTIS</h1>
   <p><strong>Premium Offline-First Music Player for Android</strong></p>
