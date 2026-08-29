@@ -1,4 +1,4 @@
-import TrackPlayer, { Track } from 'react-native-track-player';
+import TrackPlayer from 'react-native-track-player';
 import { NoctisTrack } from '../models/Track';
 
 /**

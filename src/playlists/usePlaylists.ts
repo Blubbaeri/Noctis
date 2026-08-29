@@ -10,8 +10,6 @@ export function usePlaylists(): NoctisPlaylist[] {
       setPlaylists([...getPlaylists()]);
     });
     
-    setPlaylists([...getPlaylists()]);
-
     return unsubscribe;
   }, []);
 
@@ -26,8 +24,6 @@ export function usePlaylist(id: string): NoctisPlaylist | undefined {
       setPlaylist(getPlaylist(id));
     });
     
-    setPlaylist(getPlaylist(id));
-
     return unsubscribe;
   }, [id]);
 

@@ -10,8 +10,7 @@ export function useFavorites() {
       setFavorites(new Set(getFavoriteTrackIds()));
     });
     
-    // Also do an initial sync in case it changed before subscription
-    setFavorites(new Set(getFavoriteTrackIds()));
+
 
     return unsubscribe;
   }, []);
@@ -24,7 +23,7 @@ export function useIsFavorite(trackId?: string): boolean {
 
   useEffect(() => {
     if (!trackId) {
-      setIsFav(false);
+      queueMicrotask(() => setIsFav(false));
       return;
     }
 
@@ -32,7 +31,7 @@ export function useIsFavorite(trackId?: string): boolean {
       setIsFav(isFavorite(trackId));
     });
 
-    setIsFav(isFavorite(trackId));
+    // Initial sync removed as it is handled by useState init
 
     return unsubscribe;
   }, [trackId]);

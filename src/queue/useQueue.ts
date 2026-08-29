@@ -20,7 +20,8 @@ export function useQueue() {
 
   // Fetch initially
   useEffect(() => {
-    fetchQueue();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchQueue().catch(console.error);
   }, [fetchQueue]);
 
   // Subscribe to internal mutations

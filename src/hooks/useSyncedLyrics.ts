@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { NoctisTrack } from '../models/Track';
-import { LyricsState, ParsedLyrics } from '../lyrics/types';
+import { LyricsState } from '../lyrics/types';
 import { findLyricsForTrack } from '../lyrics/lyricsService';
 
 export function useSyncedLyrics(track: NoctisTrack | undefined, currentPosition: number) {
@@ -11,11 +11,15 @@ export function useSyncedLyrics(track: NoctisTrack | undefined, currentPosition:
     let isMounted = true;
 
     if (!track) {
-      setLyricsState({ status: 'idle' });
+      queueMicrotask(() => {
+        if (isMounted) setLyricsState({ status: 'idle' });
+      });
       return;
     }
 
-    setLyricsState({ status: 'loading' });
+    queueMicrotask(() => {
+      if (isMounted) setLyricsState({ status: 'loading' });
+    });
 
     findLyricsForTrack(track).then((parsedLyrics) => {
       if (!isMounted) return;
@@ -34,18 +38,14 @@ export function useSyncedLyrics(track: NoctisTrack | undefined, currentPosition:
     return () => {
       isMounted = false;
     };
-  }, [track?.id]);
+  }, [track]);
 
-  // Sync active index based on playback position
-  useEffect(() => {
-    if (lyricsState.status !== 'ready') return;
-
+  // Calculate activeIndex dynamically during render
+  let activeIndex = -1;
+  if (lyricsState.status === 'ready') {
     const lines = lyricsState.data.lines;
-    
-    // Binary search for the active lyric
     let low = 0;
     let high = lines.length - 1;
-    let activeIndex = -1;
 
     while (low <= high) {
       const mid = Math.floor((low + high) / 2);
@@ -57,18 +57,11 @@ export function useSyncedLyrics(track: NoctisTrack | undefined, currentPosition:
         high = mid - 1;
       }
     }
+  }
 
-    // Only update state if active index changed
-    if (activeIndex !== lyricsState.activeIndex) {
-      setLyricsState((prev) => {
-        if (prev.status === 'ready') {
-          return { ...prev, activeIndex };
-        }
-        return prev;
-      });
-    }
-
-  }, [currentPosition, lyricsState.status]);
-
-  return { ...lyricsState, isDownloading: lyricsState.status === 'loading' };
+  return { 
+    ...lyricsState, 
+    activeIndex, 
+    isDownloading: lyricsState.status === 'loading' 
+  };
 }

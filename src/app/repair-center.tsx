@@ -18,12 +18,12 @@ export default function RepairCenterScreen() {
     loadIssues();
   }, []);
 
-  const loadIssues = async () => {
+  async function loadIssues() {
     setIsLoading(true);
     const foundIssues = await detectIssues();
     setIssues(foundIssues);
     setIsLoading(false);
-  };
+  }
 
   const handleApply = async (issue: RepairIssue) => {
     await applySuggestion(issue);

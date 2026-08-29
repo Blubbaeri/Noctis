@@ -14,4 +14,7 @@ export const Colors = {
   
   // A subtle glow/ambient fallback if no artwork color is present
   fallbackAccent: 'rgba(255, 255, 255, 0.1)',
+  
+  primary: '#C9A26A',
+  error: '#E57373',
 };

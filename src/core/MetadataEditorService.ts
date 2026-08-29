@@ -1,7 +1,6 @@
 import { getDb } from '../listening/db';
 import { TrackMetadata, notifyMetadataUpdated } from './metadataService';
 import { NoctisTrack } from '../models/Track';
-import { NoctisTrack } from '../models/Track';
 
 export type EditableTrackMetadata = {
   title: string;

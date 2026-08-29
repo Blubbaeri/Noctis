@@ -33,7 +33,7 @@ export default function TrackDetailsScreen() {
     }
   }, [id]);
 
-  const loadMetadata = async (trackId: string) => {
+  async function loadMetadata(trackId: string) {
     const data = await getTrackMetadata(trackId);
     if (data) {
       setMetadata(data);
@@ -46,7 +46,7 @@ export default function TrackDetailsScreen() {
       setGenre(data.genre || '');
       setArtworkUri(data.artwork_uri || null);
     }
-  };
+  }
 
   const handlePickArtwork = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({

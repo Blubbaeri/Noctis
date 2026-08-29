@@ -41,3 +41,33 @@ example
 # generated native folders
 /ios
 /android
+
+# EAS Build Artifacts
+eas_log.txt
+eas_build_info.json
+
+# Environment Variables
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Editors and IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Test Coverage
+coverage/
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Builds
+*.apk
+*.aab

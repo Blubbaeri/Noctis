@@ -9,6 +9,8 @@ import { usePlaylists } from '../playlists/usePlaylists';
 import { createPlaylist, addTrackToPlaylist } from '../playlists/playlistService';
 import { QueueService } from '../queue/queueService';
 import { useRouter } from 'expo-router';
+import { saveManualLyrics, getManualLyrics } from '../lyrics/lyricsService';
+import TrackPlayer from 'react-native-track-player';
 
 type Props = {
   visible: boolean;
@@ -16,7 +18,7 @@ type Props = {
   onClose: () => void;
 };
 
-type ViewState = 'main' | 'playlists' | 'new_playlist';
+type ViewState = 'main' | 'playlists' | 'new_playlist' | 'edit_lyrics' | 'sync_lyrics';
 
 export function TrackContextMenu({ visible, track, onClose }: Props) {
   const insets = useSafeAreaInsets();
@@ -25,13 +27,23 @@ export function TrackContextMenu({ visible, track, onClose }: Props) {
   const [viewState, setViewState] = useState<ViewState>('main');
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
+  
+  const [manualLyricsText, setManualLyricsText] = useState('');
+  const [isSavingLyrics, setIsSavingLyrics] = useState(false);
+  const [syncLines, setSyncLines] = useState<{text: string, time?: number}[]>([]);
+  const [currentSyncIndex, setCurrentSyncIndex] = useState(0);
+  const [isPlayingSync, setIsPlayingSync] = useState(false);
 
   // Reset state when modal opens
   React.useEffect(() => {
     if (visible) {
-      setViewState('main');
-      setNewPlaylistName('');
-      setFeedback(null);
+      queueMicrotask(() => {
+        setViewState('main');
+        setNewPlaylistName('');
+        setFeedback(null);
+        setManualLyricsText('');
+        setIsSavingLyrics(false);
+      });
     }
   }, [visible]);
 
@@ -78,6 +90,104 @@ export function TrackContextMenu({ visible, track, onClose }: Props) {
     showFeedbackAndClose('Ditambahkan ke antrean.');
   };
 
+  const openLyricsEditor = async () => {
+    if (!track) return;
+    setViewState('edit_lyrics');
+    setManualLyricsText('Loading...');
+    const existing = await getManualLyrics(track.id);
+    setManualLyricsText(existing || '');
+  };
+
+  const handleSaveLyrics = async () => {
+    if (!track) return;
+    setIsSavingLyrics(true);
+    try {
+      await saveManualLyrics(track.id, manualLyricsText);
+      showFeedbackAndClose('Lirik berhasil disimpan!');
+    } catch (e) {
+      setFeedback('Gagal menyimpan lirik.');
+      setTimeout(() => setFeedback(null), 2000);
+    } finally {
+      setIsSavingLyrics(false);
+    }
+  };
+
+  const startSync = async () => {
+    if (!track) return;
+    const lines = manualLyricsText.split('\n').filter(l => l.trim().length > 0);
+    if (lines.length === 0) return;
+    setSyncLines(lines.map(l => ({text: l})));
+    setCurrentSyncIndex(0);
+    setViewState('sync_lyrics');
+    
+    const currentTrackIndex = await TrackPlayer.getActiveTrackIndex();
+    const currentQueue = await TrackPlayer.getQueue();
+    if (currentTrackIndex !== undefined && currentQueue[currentTrackIndex]?.id === track.id) {
+      await TrackPlayer.seekTo(0);
+      await TrackPlayer.play();
+      setIsPlayingSync(true);
+    } else {
+      await QueueService.playNext(track);
+      await TrackPlayer.skipToNext();
+      await TrackPlayer.play();
+      setIsPlayingSync(true);
+    }
+  };
+
+  const handleTogglePlaySync = async () => {
+    const state = await TrackPlayer.getPlaybackState();
+    if (state.state === 'playing') {
+      await TrackPlayer.pause();
+      setIsPlayingSync(false);
+    } else {
+      await TrackPlayer.play();
+      setIsPlayingSync(true);
+    }
+  };
+
+  const handleRewindSync = async () => {
+    const pos = await TrackPlayer.getProgress();
+    await TrackPlayer.seekTo(Math.max(0, pos.position - 5));
+  };
+
+  const formatTime = (seconds: number) => {
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    const ms = Math.floor((seconds - Math.floor(seconds)) * 100);
+    return `[${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}]`;
+  };
+
+  const finishSync = async (finalLines: {text: string, time?: number}[]) => {
+    await TrackPlayer.pause();
+    setIsPlayingSync(false);
+    const lrcText = finalLines.map(l => l.time !== undefined ? `${formatTime(l.time)}${l.text}` : l.text).join('\n');
+    setManualLyricsText(lrcText);
+    setViewState('edit_lyrics');
+  };
+
+  const handleTapSync = async () => {
+    const pos = await TrackPlayer.getProgress();
+    const time = pos.position;
+    
+    let finalLines = syncLines;
+    setSyncLines(prev => {
+      const next = [...prev];
+      if (next[currentSyncIndex]) {
+        next[currentSyncIndex] = { ...next[currentSyncIndex], time };
+      }
+      finalLines = next;
+      return next;
+    });
+
+    if (currentSyncIndex < syncLines.length - 1) {
+      setCurrentSyncIndex(currentSyncIndex + 1);
+    } else {
+      setTimeout(() => finishSync(finalLines), 100);
+    }
+  };
+
+  const hasTimestamps = /\[\d{2}:\d{2}\.\d{2,3}\]/.test(manualLyricsText);
+
   if (!track) return null;
 
   return (
@@ -93,7 +203,7 @@ export function TrackContextMenu({ visible, track, onClose }: Props) {
       >
         <Pressable style={styles.backdrop} onPress={onClose} />
         
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }, viewState === 'edit_lyrics' && { height: '85%' }]}>
           
           {/* Header Track Info */}
           <View style={styles.trackInfoHeader}>
@@ -141,9 +251,17 @@ export function TrackContextMenu({ visible, track, onClose }: Props) {
 
               <Pressable 
                 style={({pressed}) => [styles.actionRow, pressed && styles.actionRowPressed]}
+                onPress={openLyricsEditor}
+              >
+                <Ionicons name="document-text-outline" size={24} color={Colors.textPrimary} />
+                <Text style={styles.actionText}>Tambah/Edit Lirik</Text>
+              </Pressable>
+
+              <Pressable 
+                style={({pressed}) => [styles.actionRow, pressed && styles.actionRowPressed]}
                 onPress={() => {
                   onClose();
-                  router.push(`/track/${track.id}`);
+                  router.push(`/track/${track.id}` as any);
                 }}
               >
                 <Ionicons name="create-outline" size={24} color={Colors.textPrimary} />
@@ -215,6 +333,90 @@ export function TrackContextMenu({ visible, track, onClose }: Props) {
                 </Text>
               </Pressable>
             </View>
+          ) : viewState === 'edit_lyrics' ? (
+            <View style={styles.editLyricsContainer}>
+              <Pressable style={styles.backRow} onPress={() => setViewState('main')}>
+                <Ionicons name="arrow-back" size={20} color={Colors.textSecondary} />
+                <Text style={styles.backText}>Back</Text>
+              </Pressable>
+              
+              <Text style={styles.newPlaylistTitle}>Tambah/Edit Lirik</Text>
+              <Text style={styles.lyricsHelpText}>Paste teks lirik di sini. Format .lrc didukung penuh.</Text>
+              
+              <TextInput
+                style={styles.lyricsInput}
+                placeholder="Paste lirik lagu di sini..."
+                placeholderTextColor={Colors.textMuted}
+                value={manualLyricsText}
+                onChangeText={setManualLyricsText}
+                multiline
+                textAlignVertical="top"
+              />
+              
+              {!hasTimestamps && manualLyricsText.trim().length > 0 && (
+                <Pressable 
+                  style={styles.syncButton}
+                  onPress={startSync}
+                >
+                  <Ionicons name="timer-outline" size={20} color={Colors.background} style={{marginRight: 8}} />
+                  <Text style={styles.syncButtonText}>Mulai Sinkronisasi (Tap to Sync)</Text>
+                </Pressable>
+              )}
+              
+              <Pressable 
+                style={[styles.createButton, isSavingLyrics && styles.createButtonDisabled]}
+                onPress={handleSaveLyrics}
+                disabled={isSavingLyrics}
+              >
+                <Text style={styles.createButtonText}>
+                  {isSavingLyrics ? "Menyimpan..." : "Simpan Lirik"}
+                </Text>
+              </Pressable>
+            </View>
+          ) : viewState === 'sync_lyrics' ? (
+            <View style={styles.syncContainer}>
+              <View style={styles.syncHeader}>
+                <Pressable onPress={() => finishSync(syncLines)} style={styles.syncCancel}>
+                  <Text style={styles.syncCancelText}>Batal</Text>
+                </Pressable>
+                <Text style={styles.syncTitle}>Sinkronisasi Lirik</Text>
+                <View style={{width: 40}} />
+              </View>
+
+              <View style={styles.syncControls}>
+                <Pressable onPress={handleRewindSync} style={styles.syncControlBtn}>
+                  <Ionicons name="play-back-outline" size={28} color={Colors.textPrimary} />
+                  <Text style={styles.syncControlText}>-5s</Text>
+                </Pressable>
+                <Pressable onPress={handleTogglePlaySync} style={styles.syncControlBtnPrimary}>
+                  <Ionicons name={isPlayingSync ? "pause" : "play"} size={32} color={Colors.background} />
+                </Pressable>
+              </View>
+
+              <View style={styles.syncLinesContainer}>
+                {syncLines.slice(Math.max(0, currentSyncIndex - 1), currentSyncIndex + 4).map((line, idx) => {
+                  const realIndex = Math.max(0, currentSyncIndex - 1) + idx;
+                  return (
+                    <Text 
+                      key={realIndex} 
+                      style={[
+                        styles.syncLine,
+                        realIndex === currentSyncIndex && styles.syncLineActive,
+                        realIndex < currentSyncIndex && styles.syncLineDone
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {line.text}
+                    </Text>
+                  );
+                })}
+              </View>
+
+              <Pressable style={styles.tapButton} onPress={handleTapSync}>
+                <Text style={styles.tapButtonText}>TAP (Tandai)</Text>
+                <Text style={styles.tapButtonSub}>Baris ke {currentSyncIndex + 1} / {syncLines.length}</Text>
+              </Pressable>
+            </View>
           ) : null}
 
         </View>
@@ -243,6 +445,7 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     paddingHorizontal: 24,
     minHeight: 250,
+    maxHeight: '90%', // Ensure it doesn't overflow the screen
   },
   trackInfoHeader: {
     flexDirection: 'row',
@@ -386,5 +589,129 @@ const styles = StyleSheet.create({
     fontFamily: Typography.primaryMedium,
     fontSize: 16,
     color: Colors.textPrimary,
+  },
+  editLyricsContainer: {
+    flex: 1,
+    minHeight: 400,
+  },
+  lyricsHelpText: {
+    fontFamily: Typography.primaryRegular,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  lyricsInput: {
+    flex: 1,
+    backgroundColor: Colors.surface,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontFamily: Typography.primaryRegular,
+    fontSize: 14,
+    color: Colors.textPrimary,
+    marginBottom: 16,
+    minHeight: 200,
+  },
+  syncButton: {
+    flexDirection: 'row',
+    backgroundColor: Colors.accent,
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  syncButtonText: {
+    fontFamily: Typography.primaryBold,
+    fontSize: 14,
+    color: Colors.background,
+  },
+  syncContainer: {
+    flex: 1,
+    minHeight: 500,
+  },
+  syncHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  syncCancel: {
+    padding: 8,
+  },
+  syncCancelText: {
+    color: Colors.textSecondary,
+    fontFamily: Typography.primaryMedium,
+    fontSize: 16,
+  },
+  syncTitle: {
+    color: Colors.textPrimary,
+    fontFamily: Typography.primaryBold,
+    fontSize: 16,
+  },
+  syncControls: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  syncControlBtn: {
+    alignItems: 'center',
+    marginHorizontal: 16,
+  },
+  syncControlText: {
+    color: Colors.textSecondary,
+    fontFamily: Typography.primaryMedium,
+    fontSize: 12,
+    marginTop: 4,
+  },
+  syncControlBtnPrimary: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: Colors.textPrimary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginHorizontal: 16,
+  },
+  syncLinesContainer: {
+    flex: 1,
+    marginVertical: 16,
+  },
+  syncLine: {
+    fontFamily: Typography.primaryMedium,
+    fontSize: 16,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    marginVertical: 6,
+  },
+  syncLineActive: {
+    color: Colors.textPrimary,
+    fontFamily: Typography.primaryBold,
+    fontSize: 20,
+  },
+  syncLineDone: {
+    color: Colors.textSecondary,
+  },
+  tapButton: {
+    backgroundColor: Colors.textPrimary,
+    borderRadius: 16,
+    paddingVertical: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  tapButtonText: {
+    color: Colors.background,
+    fontFamily: Typography.primaryBold,
+    fontSize: 24,
+    marginBottom: 4,
+  },
+  tapButtonSub: {
+    color: Colors.background,
+    opacity: 0.7,
+    fontFamily: Typography.primaryMedium,
+    fontSize: 12,
   }
 });

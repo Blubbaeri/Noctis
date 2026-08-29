@@ -26,7 +26,12 @@ export async function setupPlayer() {
     
     isSetup = true;
     return true;
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.message?.includes('already been initialized')) {
+      // Ignore this error, it happens during Fast Refresh when the native player is already alive
+      isSetup = true;
+      return true;
+    }
     console.error('Error setting up track player:', error);
     return false;
   }

@@ -1,4 +1,4 @@
-import TrackPlayer from 'react-native-track-player';
+import { Event, useTrackPlayerEvents } from 'react-native-track-player';
 import { recordPlay } from './listeningService';
 
 type PlaybackSession = {

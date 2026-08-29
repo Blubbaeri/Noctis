@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
-import { useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View, StyleSheet, LogBox } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import TrackPlayer from 'react-native-track-player';
 import { useFonts } from 'expo-font';
@@ -21,9 +21,13 @@ import {
 } from '@expo-google-fonts/cormorant-garamond';
 
 import { Colors } from '../theme/colors';
+import { AnimatedSplashScreen } from '../components/AnimatedSplashScreen';
 
 // Prevent splash screen from auto-hiding before fonts are loaded
 SplashScreen.preventAutoHideAsync();
+
+// Ignore Expo FileSystem legacy warnings from third-party libraries (e.g. expo-image-picker)
+LogBox.ignoreLogs(['Method readAsStringAsync', 'Method getInfoAsync']);
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -37,11 +41,7 @@ export default function RootLayout() {
     CormorantGaramond_700Bold,
   });
 
-  useEffect(() => {
-    if (fontsLoaded) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded]);
+  const [splashAnimationFinished, setSplashAnimationFinished] = useState(false);
 
   if (!fontsLoaded) {
     return <View style={{ flex: 1, backgroundColor: Colors.background }} />;
@@ -57,6 +57,7 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="index" />
+        <Stack.Screen name="library" />
         <Stack.Screen 
           name="now-playing" 
           options={{
@@ -67,6 +68,10 @@ export default function RootLayout() {
           }} 
         />
       </Stack>
+      
+      {!splashAnimationFinished && (
+        <AnimatedSplashScreen onAnimationComplete={() => setSplashAnimationFinished(true)} />
+      )}
     </GestureHandlerRootView>
   );
 }

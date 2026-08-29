@@ -35,7 +35,7 @@ export async function findLyricsForTrack(track: NoctisTrack): Promise<ParsedLyri
   }
 
   // Phase 1: Only support explicit file:// URIs (from MediaStore/Storage that have been resolved to absolute paths)
-  if (!track.uri.startsWith('file://')) {
+  if (!track?.uri || !track.uri.startsWith('file://')) {
     return null;
   }
 
@@ -67,8 +67,7 @@ export async function findLyricsForTrack(track: NoctisTrack): Promise<ParsedLyri
       
       const lrcFiles = files.filter(f => f.toLowerCase().endsWith('.lrc'));
       if (lrcFiles.length > 0) {
-        const normalizedTrackTitle = normalizeString(track.title);
-        const normalizedTrackArtist = normalizeString(track.artist);
+        const normalizedTrackTitle = track.title.toLowerCase().trim();
         
         for (const lrcFile of lrcFiles) {
           const normalizedLrc = normalizeString(lrcFile);
@@ -137,4 +136,32 @@ export async function findLyricsForTrack(track: NoctisTrack): Promise<ParsedLyri
   }
 
   return null;
+}
+
+export async function getManualLyrics(trackId: string): Promise<string | null> {
+  try {
+    const db = await getDb();
+    const row = await db.getFirstAsync<{lrc_content: string, source: string}>('SELECT lrc_content, source FROM offline_lyrics WHERE track_id = ?', [trackId]);
+    return row ? row.lrc_content : null;
+  } catch (error) {
+    console.error("Error fetching manual lyrics:", error);
+    return null;
+  }
+}
+
+export async function saveManualLyrics(trackId: string, content: string): Promise<void> {
+  try {
+    const db = await getDb();
+    // Simple heuristic: if it contains a timestamp like [00:15.00], it's synced
+    const isSynced = content.match(/\[\d{2}:\d{2}\.\d{2,3}\]/) ? 1 : 0;
+    await db.runAsync(
+      'INSERT OR REPLACE INTO offline_lyrics (track_id, lrc_content, source, is_synced, updated_at) VALUES (?, ?, ?, ?, ?)',
+      [trackId, content.trim(), 'MANUAL', isSynced, Date.now()]
+    );
+    // Invalidate memory cache so next play fetches the fresh lyrics
+    lyricsCache.delete(trackId);
+  } catch (error) {
+    console.error("Error saving manual lyrics:", error);
+    throw error;
+  }
 }
