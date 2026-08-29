@@ -615,7 +615,7 @@ const styles = StyleSheet.create({
   },
   syncButton: {
     flexDirection: 'row',
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.primary,
     borderRadius: 8,
     paddingVertical: 12,
     alignItems: 'center',

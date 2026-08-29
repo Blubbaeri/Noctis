@@ -1,76 +1,91 @@
 <div align="center">
-  <h1>NOCTIS</h1>
-  <p><strong>A Premium Local Music Player for Android</strong></p>
+  <img src="https://raw.githubusercontent.com/expo/expo/main/docs/public/static/images/expo-logo.png" width="80" alt="Expo Logo"/>
+  <br/>
+  <h1>✨ NOCTIS ✨</h1>
+  <p><strong>Premium Offline-First Music Player for Android</strong></p>
+  <p><i>Your music, your rules. Experience local audio with a modern, elegant, and blazing-fast interface.</i></p>
+  
+  [![React Native](https://img.shields.io/badge/React_Native-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://reactnative.dev/)
+  [![Expo](https://img.shields.io/badge/Expo-1B1F23?style=for-the-badge&logo=expo&logoColor=white)](https://expo.dev/)
+  [![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 </div>
 
 ---
 
-Noctis is a modern, high-performance local music player built with React Native and Expo. Designed with a deep focus on aesthetics, speed, and seamless background playback, Noctis brings a premium listening experience to your local music library without relying on streaming services.
+## 🎵 Overview
 
-Version 2.0.0 introduces an enriched metadata engine, advanced queue management, listening statistics, and synced lyrics support.
+Noctis is a high-performance local music player built from the ground up for audiophiles who value privacy, speed, and aesthetics. Say goodbye to subscription fees and cloud dependencies. Noctis brings a **premium listening experience** to your offline music library, powered by React Native and Expo.
 
-## Key Features
+## 🌟 Premium Features
 
-### Audio & Playback
-* **Background Playback:** Continuous music playback even when the app is minimized or the screen is locked, powered by React Native Track Player.
-* **Lockscreen Controls:** Native integration with Android's Media Session for seamless lockscreen and notification playback controls.
-* **Queue Management:** Dynamic "Up Next" system allowing you to play next, add to queue, reorder, and clear upcoming tracks without disrupting your saved playlists.
-* **Audio Focus:** Smart audio ducking and pausing when receiving calls or notifications.
+### 🎧 Uncompromised Playback
+* **Gapless Background Playback:** Powered by `react-native-track-player` (v5), your music never stops, even when the screen is locked or the app is minimized.
+* **Native Lockscreen Controls:** Seamless integration with Android's Media Session.
+* **Smart Audio Ducking:** Automatically pauses or lowers volume during incoming calls and notifications.
 
-### Library & Organization
-* **Smart Local Scanning:** Rapidly indexes your local audio files using Expo Media Library.
-* **Metadata Enrichment:** Automatically extracts and parses ID3 tags (Artist, Album, Album Artist, Track Number, Year) using local file system parsing.
-* **Dedicated Experiences:** Deep dive into your collection via dedicated Album and Artist library views.
-* **Playlists & Favorites:** Create custom local playlists and mark tracks as favorites for quick access.
+### 🎨 Stunning UI/UX
+* **Bespoke Dashboard:** A custom-crafted home screen with a personalized greeting, quick access menus, and a premium "Now Playing" aesthetic.
+* **Fluid Animations:** Built with `react-native-reanimated` for buttery-smooth 60fps transitions, splash screens, and seekbars.
+* **Modern Typography:** Utilizing premium fonts (`Manrope` & `Cormorant Garamond`) for an elegant editorial feel.
 
-### Analytics & Lyrics
-* **Listening History:** Keeps track of your listening habits locally using a robust SQLite database.
-* **Top Charts:** View your "Most Played" and "Recently Played" tracks.
-* **Synced Lyrics:** Supports reading and parsing `.lrc` files located in the same directory as your audio files for real-time synced lyrics display.
+### 📝 Interactive Lyrics & Metadata
+* **Tap-to-Sync LRC Maker:** *NEW!* An interactive, game-like lyric synchronization tool built right into the app. Paste plain text, play the song, and tap to generate perfectly synced `.lrc` timestamps.
+* **Offline Lyrics Vault:** All your manually added or synced lyrics are safely encrypted and persisted locally via **SQLite**.
+* **Smart Metadata Parser:** Extracts ID3 tags, Album Art, and organizes your library effortlessly.
 
-## Tech Stack & Architecture
+### 📊 Local Analytics
+* **Listening History:** Your data stays yours. Noctis uses SQLite to track your listening habits locally.
+* **Dynamic Queues:** Build your "Up Next" list on the fly without breaking your existing playlists.
 
-Noctis is built using modern tooling to ensure a fluid user experience:
+---
 
-* **Framework:** React Native / Expo (SDK 57)
-* **Language:** TypeScript (Strict Mode)
-* **Audio Engine:** React Native Track Player (v5)
-* **Storage & Caching:** Expo SQLite for analytics, AsyncStorage for preferences, and Expo FileSystem for Base64 artwork caching.
-* **Animations:** React Native Reanimated for 60fps seekbars and fluid gesture controls, minimizing React bridge traffic.
+## 🛠️ Tech Stack & Architecture
 
-## Getting Started
+Noctis leverages modern, cutting-edge mobile technologies:
+
+- **Core:** Expo SDK 57 & React Native
+- **Language:** TypeScript (Strict Mode)
+- **Audio Engine:** `react-native-track-player`
+- **Database:** `expo-sqlite` (for stats & offline lyrics)
+- **Animations:** `react-native-reanimated` & `react-native-gesture-handler`
+- **Routing:** `expo-router` (File-based navigation)
+
+---
+
+## 🚀 Getting Started
 
 ### Prerequisites
-
-* Node.js (v18 or newer recommended)
-* npm or yarn
-* Android Studio (for emulator testing) or an Android physical device.
+- Node.js (v18+)
+- Android device or emulator
 
 ### Installation
-
-1. Clone the repository and navigate into the project directory.
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
+Clone the repository and install the dependencies:
+```bash
+git clone https://github.com/yourusername/noctis.git
+cd noctis
+npm install
+```
 
 ### Development
-
-To start the Expo development server:
-
+Start the Expo Metro Bundler:
 ```bash
 npx expo start
 ```
-You can then open the app on your connected Android device or emulator.
+*Press `a` to open the app on a connected Android device.*
 
-### Building the APK
+---
 
-Noctis is pre-configured for EAS Build. To generate a preview APK for your Android device:
+## 📦 Building the APK
+
+Noctis is production-ready and pre-configured for **EAS Build**. Generate a standalone APK for your Android device effortlessly:
 
 ```bash
 npx eas-cli build --platform android --profile preview
 ```
 
-## License
+---
 
-This project is proprietary and intended for personal use and development.
+<div align="center">
+  <p><i>This project is proprietary and intended for personal use.</i></p>
+  <p>Made with ❤️ for Music.</p>
+</div>
